@@ -1,82 +1,91 @@
 # Social Media Studio
 
-An AI-powered social media content management and publishing backend built with Node.js, Express, PostgreSQL, Prisma, Redis, BullMQ, and Groq.
+An AI-powered social media content management and publishing backend built with **Node.js, Express, PostgreSQL, Prisma, Redis, BullMQ, and Groq AI**.
 
-## Project Overview
+## 🚀 Live Deployment
+
+- **Backend URL:** https://flyrank-capstone-social-studio.onrender.com
+- **Health Check:** https://flyrank-capstone-social-studio.onrender.com/health
+- **GitHub Repository:** https://github.com/rabbani9826/flyrank-capstone-social-studio
+
+## 📌 Project Overview
 
 Social Media Studio helps users create social media posts, generate platform-specific content using AI, validate content, approve or reject variants, schedule publishing, and process publishing jobs in the background.
 
-The project includes Discord integration for real publishing.
+The project currently supports real publishing through Discord.
 
-## Features
+## ✨ Features
 
 - Create and manage social media posts.
 - Generate platform-specific content using Groq AI.
 - Generate content variants for Discord, X, and LinkedIn.
-- Validate content against platform-specific limits.
+- Validate content against platform-specific character and hashtag limits.
 - Approve or reject content variants.
 - Schedule approved variants for publishing.
 - Reschedule eligible pending publishing jobs.
 - Background job processing using BullMQ and Redis.
-- Automatic retry handling for failed publishing attempts.
-- PostgreSQL database with Prisma ORM.
-- API testing with Vitest and Supertest.
+- Automatic retry handling with exponential backoff.
+- Idempotency protection to prevent duplicate publishing.
+- Store publishing attempts and results in PostgreSQL.
+- Real Discord webhook integration.
 
-## Technology Stack
+## 🛠️ Technology Stack
 
-| Category | Technology |
+| Technology | Purpose |
 |---|---|
-| Backend | Node.js, Express.js |
-| Database | PostgreSQL |
-| ORM | Prisma |
-| AI | Groq API |
-| Queue | BullMQ |
-| Queue Storage | Redis |
-| Publishing Integration | Discord Webhook |
-| Validation | Zod |
-| Testing | Vitest, Supertest |
-| Containerization | Docker, Docker Compose |
+| Node.js | Backend runtime |
+| Express.js | REST API |
+| PostgreSQL | Database |
+| Prisma ORM | Database access |
+| Redis | Queue connection |
+| BullMQ | Background job processing |
+| Groq AI | AI content generation |
+| Discord Webhook | Real social media publishing |
+| Vitest | Automated testing |
+| Supertest | API testing |
 
-## Project Structure
+## 🏗️ Architecture
 
-```text
-social-media-studio/
-├── prisma/
-│   ├── migrations/
-│   └── schema.prisma
-├── scripts/
-├── src/
-│   ├── adapters/
-│   ├── config/
-│   ├── controllers/
-│   ├── jobs/
-│   ├── middleware/
-│   ├── routes/
-│   ├── services/
-│   ├── app.js
-│   └── server.js
-├── tests/
-├── .env.example
-├── .gitignore
-├── API.md
-├── DATABASE.md
-├── DESIGN.md
-├── PUBLISHER.md
-├── docker-compose.yml
-├── package.json
-└── README.md
+1. **API Layer:** Express handles incoming requests.
+2. **Database Layer:** Prisma stores posts, variants, schedules, and publishing attempts in PostgreSQL.
+3. **AI Layer:** Groq generates platform-specific content.
+4. **Validation Layer:** Content is checked against platform rules.
+5. **Scheduling Layer:** Approved variants are scheduled for publishing.
+6. **Queue Layer:** BullMQ and Redis manage background jobs.
+7. **Worker Layer:** The publishing worker processes scheduled jobs.
+8. **Publishing Layer:** The Discord adapter publishes approved content through a webhook.
+
+## 🔗 API Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/health` | Health check |
+| POST | `/api/posts` | Create a post |
+| GET | `/api/posts` | Get posts |
+| POST | `/api/posts/:id/generate` | Generate AI variants |
+| PATCH | `/api/posts/variants/:id/validate` | Validate a variant |
+| PATCH | `/api/posts/variants/:id/approve` | Approve a variant |
+| PATCH | `/api/posts/variants/:id/reject` | Reject a variant |
+| POST | `/api/posts/variants/:id/schedule` | Schedule publishing |
+| PATCH | `/api/posts/schedules/:id/reschedule` | Reschedule a pending job |
+| GET | `/api/posts/schedules` | Get scheduled publishing jobs |
+
+## 🧪 Testing
+
+Automated tests were executed using:
+
+```bash
+npm test
 ```
 
-## Prerequisites
+**Latest test results:**
+- Test files passed: 5
+- Tests passed: 19
+- Failed tests: 0
 
-- Node.js and npm
-- PostgreSQL
-- Redis
-- Docker Desktop (recommended for local database and Redis setup)
-- Groq API key
-- Discord webhook URL
+Worker tests cover successful publishing, retry after temporary failure, and duplicate-publishing prevention.
 
-## Installation and Setup
+## ⚙️ Local Setup
 
 ### 1. Clone the repository
 
@@ -93,132 +102,79 @@ npm install
 
 ### 3. Configure environment variables
 
-Create a `.env` file in the project root using `.env.example` as a reference.
-
-Configure the following variables:
+Create a `.env` file:
 
 ```env
-DATABASE_URL="your_postgresql_connection_string"
-GROQ_API_KEY="your_groq_api_key"
-DISCORD_WEBHOOK_URL="your_discord_webhook_url"
-REDIS_HOST="localhost"
-REDIS_PORT="6379"
-PORT="5000"
-DISCORD_TEST_FAIL_FIRST_ATTEMPT="false"
+PORT=5000
+DATABASE_URL=your_postgresql_connection_string
+GROQ_API_KEY=your_groq_api_key
+DISCORD_WEBHOOK_URL=your_discord_webhook_url
+REDIS_HOST=localhost
+REDIS_PORT=6379
 ```
 
-Replace the placeholder values with your own credentials. Never commit your `.env` file or expose API keys and webhook URLs.
+Keep all actual credentials private. Never commit `.env` to GitHub.
 
 ### 4. Start PostgreSQL and Redis
 
-Using Docker Compose:
+Use the included Docker Compose configuration:
 
 ```bash
 docker compose up -d
 ```
 
-### 5. Generate Prisma Client and apply migrations
+### 5. Generate Prisma Client and run migrations
 
 ```bash
 npx prisma generate
 npx prisma migrate deploy
 ```
 
-For local development when creating new migrations, use:
-
-```bash
-npx prisma migrate dev
-```
-
 ### 6. Start the application
-
-Development:
 
 ```bash
 npm run dev
 ```
 
-Production:
+The API will run at:
 
-```bash
-npm start
-```
+`http://localhost:5000`
 
-The API runs on:
-
-```text
-http://localhost:5000
-```
-
-## API Endpoints
-
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/health` | Health check |
-| POST | `/api/posts` | Create a post |
-| GET | `/api/posts` | Retrieve posts |
-| POST | `/api/posts/:id/generate` | Generate AI variants |
-| PATCH | `/api/posts/variants/:id/validate` | Validate a variant |
-| PATCH | `/api/posts/variants/:id/approve` | Approve a variant |
-| PATCH | `/api/posts/variants/:id/reject` | Reject a variant |
-| POST | `/api/posts/variants/:id/schedule` | Schedule publishing |
-| PATCH | `/api/posts/schedules/:id/reschedule` | Reschedule a pending job |
-| GET | `/api/posts/schedules` | Retrieve schedules |
-
-See [API.md](API.md) for request details and examples.
-
-## Background Publishing Workflow
-
-1. A user creates a post.
-2. Groq AI generates platform-specific content.
-3. The content is validated.
-4. The user approves a variant.
-5. The approved variant is scheduled.
-6. BullMQ adds the publishing job to Redis.
-7. The background worker processes the job.
-8. The Discord adapter publishes the content.
-9. Publishing attempts and results are stored in PostgreSQL.
-
-Failed jobs use automatic retry handling with exponential backoff.
-
-**Publishing status:** Discord is the implemented live publishing integration. X and LinkedIn content generation is supported, but live publishing integrations are not yet implemented.
-
-## Testing
-
-Run the automated test suite:
+### 7. Run tests
 
 ```bash
 npm test
 ```
 
-Run tests in watch mode:
+## 🔐 Environment Variables
 
-```bash
-npm run test:watch
-```
+| Variable | Purpose |
+|---|---|
+| `PORT` | Application port |
+| `DATABASE_URL` | PostgreSQL connection |
+| `GROQ_API_KEY` | Groq AI authentication |
+| `DISCORD_WEBHOOK_URL` | Discord publishing webhook |
+| `REDIS_HOST` | Redis server host |
+| `REDIS_PORT` | Redis server port |
 
-The test suite covers health checks, post operations, variant validation, scheduling, and background publishing behavior.
-
-## Documentation
+## 📚 Project Documentation
 
 - [API Documentation](API.md)
 - [Database Documentation](DATABASE.md)
 - [System Design](DESIGN.md)
-- [Publisher Documentation](PUBLISHER.md)
+- [Publishing Workflow](PUBLISHER.md)
 
-## Security
+## ⚠️ Publishing Integration
 
-- Environment secrets are stored in `.env`.
-- `.env` is excluded from Git.
-- API keys and webhook URLs must never be committed.
-- Production credentials should be configured through the deployment platform's environment variables.
+Discord is the currently implemented real publishing integration. X and LinkedIn variants are generated by the AI service, but direct publishing to those platforms has not been implemented.
 
-## Author
+## 👨‍💻 Author
 
 **Shaik Rabbani**
 
-GitHub: [@rabbani9826](https://github.com/rabbani9826)
+B.Tech – Computer Science and Engineering  
+Cyber Security
 
----
+## 📄 License
 
-**Project:** FlyRank Backend AI Engineering Capstone — Social Media Studio
+This project was developed as part of the FlyRank Backend AI Engineering Capstone.
