@@ -16,7 +16,6 @@ import { randomUUID } from "node:crypto";
 vi.mock("../src/adapters/discordAdapter.js", () => ({
     publishToDiscord: vi.fn(),
 }));
-
 import { publishToDiscord } from "../src/adapters/discordAdapter.js";
 import publishWorker from "../src/jobs/publishWorker.js";
 
@@ -120,11 +119,13 @@ describe("Publishing Worker", () => {
     it("should retry after a temporary failure and then succeed", async() => {
         const schedule = await createTestSchedule();
 
+        publishToDiscord.mockReset();
+
         publishToDiscord
             .mockRejectedValueOnce(
                 new Error("Simulated temporary Discord failure")
             )
-            .mockResolvedValueOnce({
+            .mockResolvedValue({
                 platformPostId: "mock-discord-retry-123",
                 response: {
                     status: 204,

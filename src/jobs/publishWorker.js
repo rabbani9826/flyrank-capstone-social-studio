@@ -47,6 +47,7 @@ const publishWorker = new Worker(
 
             if (schedule.variant.platform.toLowerCase() === "discord") {
                 result = await publishToDiscord(schedule.variant.content);
+                console.log("WORKER RECEIVED RESULT:", JSON.stringify(result));
             } else {
                 throw new Error(
                     "Unsupported publishing platform: " + schedule.variant.platform
@@ -70,6 +71,7 @@ const publishWorker = new Worker(
 
             console.log("Published successfully to Discord:", scheduleSlotId);
 
+            console.log("Discord adapter result:", result);
             return result;
         } catch (error) {
             const maxAttempts = job.opts.attempts || 1;
