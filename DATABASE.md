@@ -1,106 +1,140 @@
 # Social Media Studio – Database Design
 
-## 1. Database
+## 1. Database Overview
 
-PostgreSQL is used as the primary database, with Prisma ORM for database access and migrations.
+PostgreSQL is used as the primary relational database.
 
-## 2. Tables
+Prisma ORM manages database access, schema definitions, and migrations.
 
-### Posts
+## 2. Database Models
+
+### 2.1 Post
+
 Stores original blog posts.
 
-- id – Primary key
-- title – Blog post title
-- sourceUrl – Original blog URL (optional)
-- originalContent – Original Markdown content
-- createdAt – Creation timestamp
-- updatedAt – Last update timestamp
+| Field | Description |
+|---|---|
+| id | UUID primary key |
+| title | Blog post title |
+| sourceUrl | Original blog URL (optional) |
+| originalContent | Original Markdown content |
+| createdAt | Creation timestamp |
+| updatedAt | Last update timestamp |
 
-### Variants
-Stores platform-specific content.
+### 2.2 Variant
 
-- id – Primary key
-- postId – Foreign key referencing Posts
-- platform – telegram, mock_x or mock_linkedin
-- content – Generated social media content
-- status – draft, approved, rejected or published
-- validationErrors – Validation error details
-- createdAt – Creation timestamp
-- updatedAt – Last update timestamp
+Stores AI-generated platform-specific content.
 
-### ScheduleSlots
-Stores publishing schedules.
+| Field | Description |
+|---|---|
+| id | UUID primary key |
+| postId | Foreign key referencing Post |
+| platform | Platform identifier: discord, x, linkedin |
+| content | Generated social media content |
+| status | DRAFT, APPROVED, REJECTED, PUBLISHED |
+| validationErrors | JSON validation details |
+| createdAt | Creation timestamp |
+| updatedAt | Last update timestamp |
 
-- id – Primary key
-- variantId – Foreign key referencing Variants
-- scheduledAt – Scheduled publishing time
-- status – pending, processing, completed or failed
-- idempotencyKey – Unique publishing key
-- createdAt – Creation timestamp
-- updatedAt – Last update timestamp
+### 2.3 ScheduleSlot
 
-### PublishAttempts
-Stores publishing attempts and results.
+Stores scheduled publishing jobs.
 
-- id – Primary key
-- scheduleSlotId – Foreign key referencing ScheduleSlots
-- attemptNumber – Attempt sequence
-- status – success or failed
-- platformPostId – Published platform message ID
-- response – Platform response
-- errorMessage – Error details
-- createdAt – Attempt timestamp
+| Field | Description |
+|---|---|
+| id | UUID primary key |
+| variantId | Foreign key referencing Variant |
+| scheduledAt | Scheduled publishing time |
+| status | PENDING, PROCESSING, COMPLETED, FAILED, UNKNOWN |
+| idempotencyKey | Unique publishing key |
+| createdAt | Creation timestamp |
+| updatedAt | Last update timestamp |
 
-### PlatformConfigs
-Stores platform-specific constraint profiles.
+### 2.4 PublishAttempt
 
-- id – Primary key
-- platform – Platform identifier
-- maxLength – Maximum content length
-- tone – Required content tone
-- maxHashtags – Maximum hashtag count
-- enabled – Whether the platform is enabled
-- createdAt – Creation timestamp
-- updatedAt – Last update timestamp
+Stores individual publishing attempts and their results.
+
+| Field | Description |
+|---|---|
+| id | UUID primary key |
+| scheduleSlotId | Foreign key referencing ScheduleSlot |
+| attemptNumber | Attempt sequence number |
+| status | SUCCESS, FAILED, UNKNOWN |
+| platformPostId | Published platform message ID (optional) |
+| response | JSON platform response |
+| errorMessage | Error details (optional) |
+| createdAt | Attempt timestamp |
+
+### 2.5 PlatformConfig
+
+Stores platform-specific publishing constraints.
+
+| Field | Description |
+|---|---|
+| id | UUID primary key |
+| platform | Unique platform identifier |
+| maxLength | Maximum content length |
+| tone | Preferred content tone |
+| maxHashtags | Maximum hashtag count |
+| enabled | Whether the platform is enabled |
+| createdAt | Creation timestamp |
+| updatedAt | Last update timestamp |
 
 ## 3. Relationships
 
 - One Post can have multiple Variants.
 - One Variant can have multiple ScheduleSlots.
 - One ScheduleSlot can have multiple PublishAttempts.
-- Each platform has its own PlatformConfig.
+- PlatformConfig stores configuration for an individual platform.
 
-## 4. Constraints
+Related records use cascading deletion through their foreign-key relationships.
 
-- Every table uses a primary key.
-- Foreign keys maintain relationships.
-- Idempotency keys must be unique.
-- A variant and scheduled time combination must be unique.
-- Platform names must be valid.
-- Attempt numbers must be unique within a schedule slot.
+## 4. Constraints and Data Integrity
+
+- Every model uses a UUID primary key.
+- Foreign keys maintain relational integrity.
+- Each schedule slot has a unique idempotency key.
+- The combination of variantId and scheduledAt is unique.
+- Each schedule slot has unique attempt numbers.
+- PlatformConfig.platform is unique.
+- Prisma transactions are used for critical database operations.
 
 ## 5. Indexes
 
-- Posts: createdAt
-- Variants: postId, platform, status
-- ScheduleSlots: scheduledAt, status, variantId
-- PublishAttempts: scheduleSlotId, createdAt
-- PlatformConfigs: platform (unique)
+| Model | Indexed Fields |
+|---|---|
+| Post | createdAt |
+| Variant | postId; platform and status |
+| ScheduleSlot | scheduledAt and status; variantId |
+| PublishAttempt | scheduleSlotId; scheduleSlotId and createdAt |
+| PlatformConfig | platform (unique) |
 
-## 6. Data Integrity
+## 6. Publishing Workflow
 
-PostgreSQL constraints prevent duplicate scheduling and publishing identities.
-
-Database transactions protect critical state changes.
-
-Only approved variants can be scheduled.
-
-The scheduler uses persistent database records to recover interrupted publishing jobs.
+1. A Post is created and stored.
+2. AI-generated Variants are associated with the Post.
+3. Variants are validated and reviewed.
+4. Approved Variants receive ScheduleSlots.
+5. BullMQ processes scheduled jobs using Redis.
+6. Publishing attempts are stored in PostgreSQL.
+7. Schedule status is updated according to the publishing result.
 
 ## 7. Idempotency Strategy
 
-Each schedule slot receives a unique idempotency key.
+Each ScheduleSlot receives a unique idempotency key derived from the variant ID and scheduled time.
 
-The same variant and scheduled slot must never create multiple successful publishing records.
+The system uses:
 
-Retries reuse the existing idempotency key.
+- A unique database constraint on idempotencyKey.
+- A unique constraint on variantId and scheduledAt.
+- BullMQ job IDs based on schedule slot IDs.
+- Successful publishing-attempt checks before retrying publication.
+
+These mechanisms reduce duplicate publishing risks. They do not guarantee exactly-once delivery if a network failure occurs after the external platform accepts a message but before the database records success.
+
+## 8. Database Technology
+
+- PostgreSQL – Relational database
+- Prisma ORM – Database access and migrations
+- Redis – Queue storage and job coordination
+- BullMQ – Background publishing jobs

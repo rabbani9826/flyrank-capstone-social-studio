@@ -1,0 +1,103 @@
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum VariantStatus {
+  DRAFT
+  APPROVED
+  REJECTED
+  PUBLISHED
+}
+
+enum ScheduleStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  UNKNOWN
+}
+
+enum AttemptStatus {
+  SUCCESS
+  FAILED
+  UNKNOWN
+}
+
+model Post {
+  id              String    @id @default(uuid())
+  title           String
+  sourceUrl       String?
+  originalContent String    @db.Text
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  variants        Variant[]
+
+  @@index([createdAt])
+}
+
+model Variant {
+  id               String        @id @default(uuid())
+  postId           String
+  platform         String
+  content          String        @db.Text
+  status           VariantStatus @default(DRAFT)
+  validationErrors Json?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  post             Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  scheduleSlots    ScheduleSlot[]
+
+  @@index([postId])
+  @@index([platform, status])
+}
+
+model ScheduleSlot {
+  id             String         @id @default(uuid())
+  variantId      String
+  scheduledAt    DateTime
+  status         ScheduleStatus @default(PENDING)
+  idempotencyKey String         @unique
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  variant        Variant        @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  attempts       PublishAttempt[]
+
+  @@unique([variantId, scheduledAt])
+  @@index([scheduledAt, status])
+}
+
+model PublishAttempt {
+  id             String        @id @default(uuid())
+  scheduleSlotId String
+  attemptNumber  Int
+  status         AttemptStatus
+  platformPostId String?
+  response       Json?
+  errorMessage   String?       @db.Text
+  createdAt      DateTime      @default(now())
+
+  scheduleSlot   ScheduleSlot  @relation(fields: [scheduleSlotId], references: [id], onDelete: Cascade)
+
+  @@unique([scheduleSlotId, attemptNumber])
+  @@index([scheduleSlotId, createdAt])
+}
+
+model PlatformConfig {
+  id           String   @id @default(uuid())
+  platform     String   @unique
+  maxLength    Int
+  tone         String
+  maxHashtags  Int
+  enabled      Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}

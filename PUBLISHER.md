@@ -2,72 +2,109 @@
 
 ## 1. Overview
 
-The application uses the Adapter Pattern to support multiple publishing platforms through one common interface.
+The application uses the Adapter Pattern to integrate social media publishing platforms through a common publishing workflow.
 
-## 2. SocialPublisher Interface
+The current implementation supports real Discord publishing through a Discord webhook. The architecture is designed to allow additional platform adapters in the future.
 
-Every publisher implements:
+## 2. Publisher Interface
 
+Each platform adapter should follow a common publishing contract:
+
+```javascript
 publish({ content, idempotencyKey })
+```
 
-The method returns a standardized publishing result.
+The method returns a standardized publishing result containing the platform and publishing response.
 
-## 3. Implementations
+## 3. Implemented Publisher
 
-### TelegramPublisher
-- Uses Telegram Bot API.
-- Publishes messages to the configured channel.
-- Returns Telegram message ID.
-- Handles API errors and rate limits.
+### DiscordPublisher
 
-### MockXPublisher
-- Does not call X API.
-- Stores the simulated post in PostgreSQL.
-- Returns a mock post ID.
+- Uses the Discord Webhook API.
+- Publishes messages to a configured Discord channel.
+- Reads the webhook URL from environment variables.
+- Handles HTTP and network errors.
+- Supports simulated publishing failures for retry testing.
+- Returns the HTTP response status and platform information.
 
-### MockLinkedInPublisher
-- Does not call LinkedIn API.
-- Stores the simulated post in PostgreSQL.
-- Returns a mock post ID.
+### Future Platform Adapters
 
-## 4. Standard Response
+The architecture can be extended to support:
 
-- success
+- Telegram Bot API.
+- X API.
+- LinkedIn API.
+
+These integrations are not currently implemented.
+
+## 4. Standard Publishing Result
+
+The publishing workflow records:
+
+- success status
 - platform
-- platformPostId
-- message
+- platformPostId, when provided by the platform
+- response details
+- error message, when publishing fails
+
+Note: Discord webhook publishing currently returns HTTP status 204. The implementation does not retrieve a Discord message ID.
 
 ## 5. Idempotency
 
 Each schedule slot has a unique idempotency key.
 
-Repeated publish attempts must not create duplicate successful posts.
+The system uses:
 
-The database is the source of truth for publishing state. The real Telegram adapter must also handle uncertain network outcomes safely.
+- A unique database idempotency key for each scheduled variant and time.
+- BullMQ job IDs based on schedule IDs.
+- Database publishing history to detect previous successful attempts.
+- A successful-attempt check before publishing again.
 
-## 6. Adapter Factory
+These mechanisms help prevent duplicate publishing.
 
-The publisher factory selects the adapter using configuration.
+## 6. Queue-Based Publishing
 
-Examples:
-- telegram
-- mock_x
-- mock_linkedin
+BullMQ manages scheduled publishing jobs.
 
-Switching adapters must not require changes to business logic.
+The publishing worker:
 
-## 7. Error Handling
+1. Retrieves the schedule and associated variant.
+2. Checks whether the variant is approved.
+3. Checks whether a successful publishing attempt already exists.
+4. Sends the content to the selected platform adapter.
+5. Records the publishing attempt in PostgreSQL.
+6. Updates the schedule status.
 
-- Network errors
-- Invalid credentials
-- Telegram rate limits
-- Duplicate publishing attempts
-- Platform service failures
+## 7. Retry and Error Handling
 
-Errors are recorded in publishing history.
+The queue is configured with:
+
+- Maximum attempts: 3
+- Exponential backoff.
+- Initial retry delay: 5 seconds.
+- Failed job retention for inspection.
+
+The system records publishing attempts and their outcomes in PostgreSQL.
+
+Supported error scenarios include:
+
+- Network failures.
+- Missing Discord webhook configuration.
+- Discord API errors.
+- Simulated temporary publishing failures.
+- Unsupported publishing platforms.
 
 ## 8. Security
 
-- Telegram bot token stays in environment variables.
-- Tokens are never logged.
-- Platform credentials are never exposed in API responses.
+- Discord webhook URLs are stored in environment variables.
+- Credentials are never hardcoded in source files.
+- Secrets must not be committed to GitHub.
+- Credentials are never logged or exposed in API responses.
+
+## 9. Future Improvements
+
+- Implement a shared SocialPublisher interface.
+- Introduce a publisher factory for multiple platforms.
+- Add Telegram, X, and LinkedIn adapters.
+- Improve duplicate prevention for uncertain network outcomes.
+- Add platform-specific rate-limit handling.
